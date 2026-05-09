@@ -1,0 +1,131 @@
+// Includes
+
+#include "EEPROM1.h"
+#include "math.h"
+#include "string.h"
+
+
+// Defines and Externs
+extern I2C_HandleTypeDef	hi2c1;
+#define EEPROM_I2C			&hi2c1
+#define EEPROM_ADDR			0xA0
+#define PAGE_SIZE			32
+#define PAGE_NUM			256
+
+
+// Variables
+uint8_t bytes_temp[4];
+
+union {
+	float FloatValue;
+	uint8_t BytesValue[4];
+}	FloatUnion;
+
+
+uint16_t BytesToAction (uint16_t size, uint16_t offset)
+{
+	if ((size+offset)<PAGE_SIZE) return size;
+	else return PAGE_SIZE-offset;
+}
+
+
+
+void EEPROM_Write (uint16_t page, uint16_t offset, uint8_t *data, uint16_t size)
+{
+	int AddressPosition = log(PAGE_SIZE)/log(2);
+	uint16_t StartPage = page;
+	uint16_t EndPage = page + ((size+offset)/PAGE_SIZE);
+	uint16_t NumOfPages = (EndPage-StartPage) + 1;
+	uint16_t pos = 0;
+
+	for (int i=0; i<NumOfPages; i++)
+	{
+		uint16_t MemAddress = StartPage<<AddressPosition | offset;
+		uint16_t NumBytes = BytesToAction(size, offset);
+
+		HAL_I2C_Mem_Write(EEPROM_I2C, EEPROM_ADDR, MemAddress, 2, &data[pos], NumBytes, 1000);
+
+		StartPage += 1;
+		offset = 0;
+		size = size-NumBytes;
+		pos += NumBytes;
+		HAL_Delay	(5);
+
+	}
+}
+
+
+void float2Bytes(uint8_t * ftob_bytes_out, float float_variable)
+{
+	FloatUnion.FloatValue = float_variable;
+
+	for (uint8_t i = 0; i < 4; i++){
+		ftob_bytes_out[i] = FloatUnion.BytesValue[i];
+	}
+}
+
+float Bytes2float(uint8_t * btof_bytes_in)
+{
+	for (uint8_t i = 0; i < 4; i++){
+		FloatUnion.BytesValue[i] = btof_bytes_in[i];
+	}
+
+	float float_variable = FloatUnion.FloatValue;
+	return float_variable;
+}
+
+void EEPROM_Write_NUM(uint16_t page, uint16_t offset, float data)
+{
+	float2Bytes(bytes_temp, data);
+	EEPROM_Write(page, offset, bytes_temp, 4);
+}
+
+float EEPROM_Read_NUM (uint16_t page, uint16_t offset)
+{
+	uint8_t ReadBuffer[4];
+	EEPROM_Read(page, offset, ReadBuffer, 4);
+	return (Bytes2float(ReadBuffer));
+}
+
+void EEPROM_Read(uint16_t page, uint16_t offset, uint8_t *data, uint16_t size)
+{
+	int AddressPosition = log(PAGE_SIZE)/log(2);
+	uint16_t StartPage = page;
+	uint16_t EndPage = page + ((size+offset)/PAGE_SIZE);
+	uint16_t NumOfPages = (EndPage-StartPage) + 1;
+	uint16_t pos = 0;
+
+	for (int i=0; i<NumOfPages; i++)
+	{
+		uint16_t MemAddress = StartPage<<AddressPosition | offset;
+		uint16_t NumBytes = BytesToAction(size, offset);
+
+		HAL_I2C_Mem_Read(EEPROM_I2C, EEPROM_ADDR, MemAddress, 2, &data[pos], NumBytes, 1000);
+
+		StartPage += 1;
+		offset = 0;
+		size = size-NumBytes;
+		pos+=NumBytes;
+
+	}
+
+
+}
+
+void EEPROM_PageErase (uint16_t page)
+{
+	int AddressPosition = log(PAGE_SIZE)/log(2);
+	uint16_t MemAddress = page<<AddressPosition;
+	uint8_t data[PAGE_SIZE];
+	memset(data,0xff,PAGE_SIZE);
+
+	HAL_I2C_Mem_Write(EEPROM_I2C, EEPROM_ADDR, MemAddress, 2,data,PAGE_SIZE,1000);
+
+	HAL_Delay(5);
+
+}
+
+
+
+
+

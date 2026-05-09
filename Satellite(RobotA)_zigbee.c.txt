@@ -1,0 +1,90 @@
+#include "zigbee.h"
+#include "string.h"
+
+void Zigbee_Encrypt(uint8_t *data, uint8_t len)
+{
+	for (uint8_t i = 0; i < len; i++)
+		data[i] ^= APP_KEY;
+}
+
+void Zigbee_Decrypt(uint8_t *data, uint8_t len)
+{
+	// XOR is its own inverse
+	Zigbee_Encrypt(data, len);
+}
+
+void Zigbee_SendPayload(UART_HandleTypeDef *huart, uint8_t *payload, uint8_t payload_len)
+{
+	// Encrypting payload before sending
+	Zigbee_Encrypt(payload, payload_len);
+
+	uint8_t frame_id = 0x01;
+	uint16_t length = 14 + payload_len;
+	uint8_t frame[32] = {0};
+	uint8_t i = 0;
+
+	// start delimeter
+	frame[i++] = ZIGBEE_FRAME_DELIM;
+
+	//length high
+	frame[i++] = (length >> 8) & 0xFF;
+
+	//length low
+	frame[i++] = length & 0xFF;
+
+	//frame type - 0x10
+	frame[i++] = ZIGBEE_TX_REQUEST;
+
+	//frame ID
+	frame[i++] = frame_id;
+
+	frame[i++] = (DEST_ADDR_HIGH >> 24) & 0xFF;
+	frame[i++] = (DEST_ADDR_HIGH >> 16) & 0xFF;
+	frame[i++] = (DEST_ADDR_HIGH >> 8) & 0xFF;
+	frame[i++] = (DEST_ADDR_HIGH) & 0xFF;
+	frame[i++] = (DEST_ADDR_LOW >> 24) & 0xFF;
+	frame[i++] = (DEST_ADDR_LOW >> 16) & 0xFF;
+	frame[i++] = (DEST_ADDR_LOW >> 8) & 0xFF;
+	frame[i++] = (DEST_ADDR_LOW ) & 0xFF;
+
+	// 16 bit destination address high and low
+	frame[i++] = 0xFF;
+	frame[i++] = 0xFE;
+
+	frame[i++] = BROADCAST_RADIUS;
+	frame[i++] = OPTIONS;
+
+	//copying payload into frame
+	for (uint8_t j = 0; j < payload_len; j++)
+		frame[i++] = payload[j];
+
+	// calculating the checksum
+	uint8_t checksum = 0;
+	for (uint8_t j = 3; j < i; j++)
+		checksum += frame[j];
+	checksum = 0xFF - checksum;
+	frame[i++] = checksum;
+
+	HAL_UART_Transmit(huart, frame, i, 1000);
+
+}
+
+uint8_t Zigbee_ParseFrame(uint8_t *frame, uint8_t frame_len, uint8_t *payload_out)
+{
+	if (frame[0] != ZIGBEE_FRAME_DELIM)
+		return 0;
+	if (frame[3] != 0x90)
+		return 0;
+
+	// payload to start at byte 15
+
+	uint16_t length = ((uint16_t)frame[1] << 8) | frame[2];
+	uint8_t payload_len = length - 12;
+
+
+	for (uint8_t i = 0; i < payload_len; i++)
+		payload_out[i] = frame [15 + i];
+
+	Zigbee_Decrypt(payload_out, payload_len);
+	return payload_len;
+}

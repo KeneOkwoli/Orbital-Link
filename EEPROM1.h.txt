@@ -1,0 +1,23 @@
+/*		Created on: 16th Feb 2026
+		Author: Kenechukwu Okwoli
+
+*/
+
+
+#ifndef INC_EEPROM1_H_
+#define INC_EEPROM1_H_
+
+#include "stdint.h"
+#include "stm32f4xx_hal.h"
+
+
+void EEPROM_Write (uint16_t page, uint16_t offset, uint8_t *data, uint16_t size);
+void EEPROM_Read (uint16_t page, uint16_t offset, uint8_t *data, uint16_t size);
+
+
+void EEPROM_Write_NUM (uint16_t page, uint16_t offset, float fdata);
+float EEPROM_Read_NUM (uint16_t page, uint16_t offset);
+
+void EEPROM_PageErase (uint16_t page);
+
+#endif
